@@ -34,9 +34,7 @@ SPEED = 10
 pg.init()
 
 # Настройка игрового окна:
-screen = pg.display.set_mode(
-    (SCREEN_WIDTH, SCREEN_HEIGHT), 0, 32,
-)
+screen = pg.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), 0, 32)
 pg.display.set_caption('Змейка')
 clock = pg.time.Clock()
 
@@ -53,12 +51,11 @@ class GameObject:
         self.position = position
         self.body_color = body_color
 
-    def randomize_position(self, occupied_positions):
+    def randomize_position(self, occupied_positions=()):
         """Ставит объект в случайную свободную клетку поля.
 
         :param occupied_positions: занятые клетки поля
-            (кортежи координат). Передача обязательна: без неё объект
-            может оказаться на уже занятой клетке.
+            (кортежи координат).
         """
         while True:
             position = (
@@ -80,10 +77,8 @@ class GameObject:
         :param color: цвет заливки клетки;
             по умолчанию — собственный цвет объекта.
         """
-        if position is None:
-            position = self.position
-        if color is None:
-            color = self.body_color
+        position = position or self.position
+        color = color or self.body_color
 
         rect = pg.Rect(position, (GRID_SIZE, GRID_SIZE))
         pg.draw.rect(screen, color, rect)
@@ -100,73 +95,68 @@ class GameObject:
         )
 
 
-class Apple(GameObject):
-    """Яблоко: при поедании увеличивает длину змейки."""
+class SingleCellObject(GameObject):
+    """Общий предок объектов, занимающих одну клетку поля."""
 
-    def __init__(self, occupied_positions=None,
-                 body_color=APPLE_COLOR,
-                 border_color=BORDER_COLOR):
-        """Инициализирует яблоко и ставит его на свободную клетку.
+    def __init__(self, occupied_positions=(), body_color=None):
+        """Инициализирует объект и ставит его на свободную клетку.
 
-        :param occupied_positions: занятые клетки поля;
-            если не переданы, яблоко ставится на любую клетку.
-        :param body_color: цвет яблока в формате RGB.
-        :param border_color: цвет рамки яблока в формате RGB.
+        :param occupied_positions: занятые клетки поля.
+        :param body_color: цвет объекта в формате RGB.
         """
         super().__init__(body_color=body_color)
-        self.border_color = border_color
-        self.randomize_position(occupied_positions or [])
+        self.randomize_position(occupied_positions)
 
     def draw(self):
-        """Рисует яблоко с рамкой."""
+        """Рисует объект с рамкой."""
         self._draw_cell()
 
 
-class BadApple(GameObject):
+class Apple(SingleCellObject):
+    """Яблоко: при поедании увеличивает длину змейки."""
+
+    def __init__(self, occupied_positions=(), body_color=APPLE_COLOR):
+        """Инициализирует яблоко и ставит его на свободную клетку.
+
+        :param occupied_positions: занятые клетки поля.
+        :param body_color: цвет яблока в формате RGB.
+        """
+        super().__init__(occupied_positions, body_color)
+
+
+class BadApple(SingleCellObject):
     """«Неправильное» яблоко: при поедании уменьшает длину змейки."""
 
-    def __init__(self, occupied_positions, body_color=BAD_APPLE_COLOR):
+    def __init__(self, occupied_positions=(), body_color=BAD_APPLE_COLOR):
         """Инициализирует «неправильное» яблоко на свободной клетке.
 
         :param occupied_positions: занятые клетки поля.
         :param body_color: цвет яблока в формате RGB.
         """
-        super().__init__(body_color=body_color)
-        self.randomize_position(occupied_positions)
-
-    def draw(self):
-        """Рисует «неправильное» яблоко с рамкой."""
-        self._draw_cell()
+        super().__init__(occupied_positions, body_color)
 
 
-class Stone(GameObject):
+class Stone(SingleCellObject):
     """Камень: при столкновении возвращает змейку в исходное состояние."""
 
-    def __init__(self, occupied_positions, body_color=STONE_COLOR):
+    def __init__(self, occupied_positions=(), body_color=STONE_COLOR):
         """Инициализирует камень на свободной клетке.
 
         :param occupied_positions: занятые клетки поля.
         :param body_color: цвет камня в формате RGB.
         """
-        super().__init__(body_color=body_color)
-        self.randomize_position(occupied_positions)
-
-    def draw(self):
-        """Рисует камень с рамкой."""
-        self._draw_cell()
+        super().__init__(occupied_positions, body_color)
 
 
 class Snake(GameObject):
     """Змейка: хранится как список сегментов, голова — первый элемент."""
 
-    def __init__(self, body_color=SNAKE_COLOR, border_color=BORDER_COLOR):
-        """Инициализирует змейку с цветом и рамкой.
+    def __init__(self, body_color=SNAKE_COLOR):
+        """Инициализирует змейку с цветом.
 
         :param body_color: цвет тела змейки в формате RGB.
-        :param border_color: цвет рамки сегментов в формате RGB.
         """
         super().__init__(body_color=body_color)
-        self.border_color = border_color
         self.reset()
 
     def reset(self):
@@ -179,25 +169,36 @@ class Snake(GameObject):
         self.direction = random.choice((UP, DOWN, LEFT, RIGHT))
         self.next_direction = None
         self.length = 1
-        self.last = None
+        self.last = []
 
     def update_direction(self, new_direction):
-        """Запоминает новое направление, если оно допустимо.
-
-        Разворот на 180 градусов запрещён.
+        """Меняет направление движения, если разворот не на 180 градусов.
 
         :param new_direction: новое направление движения (кортеж).
         """
         opposite = {UP: DOWN, DOWN: UP, LEFT: RIGHT, RIGHT: LEFT}
         if new_direction != opposite.get(self.direction):
-            self.next_direction = new_direction
+            self.direction = new_direction
+
+    def grow(self):
+        """Увеличивает длину змейки на один сегмент."""
+        self.length += 1
+
+    def shrink(self):
+        """Уменьшает длину змейки на один сегмент.
+
+        Длина не может стать меньше единицы: голова должна остаться.
+        """
+        self.length = max(1, self.length - 1)
 
     def move(self):
         """Обновляет список сегментов за один шаг движения.
 
         Метод отвечает только за перемещение: проверки столкновений
         и реакции на другие объекты выполняются вне класса.
-        Хвост удаляется, только если длина не увеличилась.
+        Тело укорачивается, пока длина сегментов превышает целевую
+        длину змейки. Все отрезанные сегменты запоминаются,
+        чтобы draw() затёр их клетки.
         """
         if self.next_direction is not None:
             self.direction = self.next_direction
@@ -211,10 +212,9 @@ class Snake(GameObject):
         )
         self.positions.insert(0, new_head)
 
-        if len(self.positions) > self.length:
-            self.last = self.positions.pop()
-        else:
-            self.last = None
+        self.last = []
+        while len(self.positions) > self.length:
+            self.last.append(self.positions.pop())
 
     def get_head_position(self):
         """Возвращает позицию головы змейки.
@@ -228,15 +228,14 @@ class Snake(GameObject):
 
         :return: True, если голова пересекается с телом, иначе False.
         """
-        head = self.get_head_position()
-        return head in self.positions[1:]
+        return self.positions[0] in self.positions[1:]
 
     def draw(self):
-        """Рисует голову змейки и затирает клетку прежнего хвоста."""
+        """Рисует голову змейки и затирает клетки прежнего хвоста."""
         self._draw_cell(self.get_head_position())
-        if self.last is not None:
-            last_rect = pg.Rect(self.last, (GRID_SIZE, GRID_SIZE))
-            pg.draw.rect(screen, BOARD_BACKGROUND_COLOR, last_rect)
+        for cell in self.last:
+            cell_rect = pg.Rect(cell, (GRID_SIZE, GRID_SIZE))
+            pg.draw.rect(screen, BOARD_BACKGROUND_COLOR, cell_rect)
 
 
 def handle_keys(game_object):
@@ -287,11 +286,10 @@ def reset_game_objects(snake, apple, bad_apple, stone):
     :param bad_apple: «неправильное» яблоко.
     :param stone: камень.
     """
-    apple.randomize_position(snake.positions)
-    bad_apple.randomize_position(snake.positions + [apple.position])
-    stone.randomize_position(
-        snake.positions + [apple.position, bad_apple.position],
-    )
+    occupied = tuple(snake.positions)
+    apple.randomize_position(occupied)
+    bad_apple.randomize_position(occupied + (apple.position,))
+    stone.randomize_position(occupied + (apple.position, bad_apple.position))
     screen.fill(BOARD_BACKGROUND_COLOR)
     apple.draw()
     bad_apple.draw()
@@ -304,11 +302,10 @@ def main():
     """Создаёт игровые объекты и запускает игровой цикл."""
     snake = Snake()
 
-    apple = Apple(occupied_positions=snake.positions)
-    bad_apple = BadApple(snake.positions + [apple.position])
-    stone = Stone(
-        snake.positions + [apple.position, bad_apple.position],
-    )
+    occupied = tuple(snake.positions)
+    apple = Apple(occupied)
+    bad_apple = BadApple(occupied + (apple.position,))
+    stone = Stone(occupied + (apple.position, bad_apple.position))
 
     # Начальная отрисовка: заливаем фон один раз до цикла
     screen.fill(BOARD_BACKGROUND_COLOR)
@@ -340,33 +337,22 @@ def main():
 
         # Поедание яблока: рост змейки и перемещение объектов
         if head == apple.position:
-            snake.length += 1
-            # move() уже отрезал хвост — возвращаем сегмент на место,
-            # чтобы змейка реально выросла, и не стираем его клетку
-            snake.positions.append(snake.last)
-            snake.last = None
-            # Затираем старые места перед перемещением объектов
+            snake.grow()
             erase_cell(apple.position)
             erase_cell(bad_apple.position)
-            apple.randomize_position(snake.positions + [stone.position])
+            apple.randomize_position(
+                tuple(snake.positions) + (stone.position,),
+            )
             bad_apple.randomize_position(
-                snake.positions + [apple.position, stone.position],
+                tuple(snake.positions) + (apple.position, stone.position),
             )
 
         # Поедание плохого яблока: укорачивание змейки
         elif head == bad_apple.position:
-            if snake.length > 1:
-                snake.length -= 1
-                # Клетку хвоста, отрезанного в move(), нужно стереть
-                # отдельно, иначе она останется на поле
-                erase_cell(snake.last)
-                # Отрезаем ещё один сегмент:
-                # его клетку сотрёт snake.draw()
-                snake.last = snake.positions.pop()
-            # Затираем старое место плохого яблока перед перемещением
+            snake.shrink()
             erase_cell(bad_apple.position)
             bad_apple.randomize_position(
-                snake.positions + [apple.position, stone.position],
+                tuple(snake.positions) + (apple.position, stone.position),
             )
 
         # Отрисовка кадра: рисуем только изменения,
